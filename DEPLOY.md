@@ -6,6 +6,8 @@ The repository includes the Vercel Function, static interface, persistent Supaba
 
 Open the SQL editor for project **thermalnote** (`sedyckmbnyydsfjoycuz`). The notes schema and image bucket in `supabase.sql` have already been applied to this project. Run the additional **`supabase-auth.sql`** file to create the private session tables and login limit function. For a fresh project, run both SQL files in that order.
 
+**Cadence:** run **`supabase-cadence.sql`** once as well. It creates the private `thermalnote_cycle_days` table and its save function and changes nothing else. Until it has run, Cadence shows that cloud storage is unavailable when it tries to save; Lift and Notes are unaffected.
+
 In Project Settings → API Keys, copy the server secret key (`sb_secret_…`) or legacy `service_role` key. The publishable key cannot access the private notes and must not be used as the server key.
 
 ## 2. Import the GitHub repository

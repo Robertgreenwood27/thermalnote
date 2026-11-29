@@ -564,3 +564,17 @@ export async function loadWorkout(){
   if(state.viewing&&state.viewing<dayKey()&&!hasContent(docFor(state.viewing)))state.viewing=dayKey();
   renderDay();
 }
+
+// Cadence reads training from here, so movement done in Lift never has to be logged twice.
+// Returns a lookup from date to what was trained that day, or null for a day with nothing in Lift.
+export async function liftSummaries(){
+  if(!state.loaded)await loadWorkout();
+  return date=>{
+    const doc=state.days.get(date);if(!doc)return null;
+    const lifts=doc.data.movements.filter(entry=>logged(entry).length),parts=[];
+    if(lifts.length)parts.push(lifts.length===1?lifts[0].name:`${lifts.length} movements`);
+    for(const item of cardioOf(doc))parts.push(cardioText(item).replace(/ · .*$/,''));
+    for(const item of yogaOf(doc))parts.push(`Yoga${num(item.min)>0?` ${fmt(num(item.min))} min`:''}`);
+    return{exercised:parts.length>0,text:parts.join(' · '),protein:dayProtein(doc),calories:dayCalories(doc)};
+  };
+}

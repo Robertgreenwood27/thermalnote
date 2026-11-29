@@ -1,11 +1,12 @@
 # Thermalnote
 
-Two modes behind one sign-in, for the two things being worked on daily.
+Three modes behind one sign-in, for the things being worked on daily.
 
 - **Lift** — a training log built for speed: structured sets, last session's numbers already filled in, personal bests, food and protein, and a copy button that puts the whole day on the clipboard.
+- **Cadence** — a cycle log for irregular cycles: a few taps a day for bleeding, pain, symptoms, mood, energy, movement, and food, and a careful reading of them over months that never assumes a standard cycle.
 - **Notes** — a private, black notebook with text that cools from red through orange, gold, and blue to white. Notes have titles, autosave, rich text, links, and inline images. Cards made from your notes carry that same temperature in their borders, so the page shows what you still need to study.
 
-The app opens in whichever mode was used last. The switch in the top bar moves between them, and the mode lives in the address (`#/workout`, `#/notes`), so either one can be pinned to a phone's home screen as its own icon.
+The app opens in whichever mode was used last. The switch in the top bar moves between them, and the mode lives in the address (`#/workout`, `#/notes`, `#/cadence`), so any one can be pinned to a phone's home screen as its own icon. `/cadence` opens straight into Cadence and installs as an app of its own (see *Installing on a phone*).
 
 ## Open the app
 
@@ -123,6 +124,60 @@ Total protein: 55 g
 
 A day is stored as one versioned document, so the whole history loads at sign-in and previous bests appear instantly with nothing to fetch. Unsaved changes are mirrored to the browser and replayed if a save is interrupted.
 
+## Cadence
+
+Built for PCOS, suspected endometriosis, and cycles that have never been regular. Period trackers that assume a 28-day cycle and count to "day 14" are wrong for most of the people who most need a tracker; Cadence assumes nothing. A cycle is measured from one logged period to the next, a pattern is reported only once there are enough days on both sides of the comparison, and a phase is named only when something logged supports it, with how strong that support is.
+
+Each account's Cadence log is its own. Nobody else signed in to Thermalnote can see it (see *Privacy* below).
+
+### Logging: Today
+
+Open, tap, close. Every tap saves on its own a moment later, the same way Lift does, with a copy kept in the browser until the save lands. The day rolls over at 4am.
+
+- **Bleeding** — none, spotting, light, medium, heavy, very heavy, drawn as a drop that fills. **Clots** appears once bleeding is light or more.
+- **Pain** — 0 to 10, coloured like the notebook's heat: blue for a little, gold, orange, then red. Above 0, **Where** asks: pelvis, left or right side, lower back, legs, bowel movements, peeing, during sex, head.
+- **Symptoms**, **Mood**, **Movement**, **Food & drink**, **Medication & care** — chips, any number per day. **+ Add** makes a tag of your own words (symptoms, food, and care); a long press on one of your own removes it from the list, and days already logged keep it.
+- **How you feel** — energy, sleep, and stress on five steps.
+- **Ovulation signs** — folded away until wanted: cervical mucus, an LH test, and a waking temperature in °F or °C. They are optional, but they are the only things that let Cadence say anything about phase.
+- **Note** — free text.
+- Training logged in **Lift** shows under Movement as *From Lift: …*, and counts as movement in Insights, so nothing has to be entered twice.
+
+The card at the top says the cycle day, when the period started, the range and median of her own past cycles, and a phase with its confidence. Before any period is logged it explains how to begin instead.
+
+### Calendar
+
+A month of logged days: bleeding as rose shading, an amber dot for pain 4 or more, a blue dot for a fertile sign, and a blue ring on a day of likely ovulation (only after a sustained temperature rise; see below). Nothing on it is predicted. Tapping a day opens it on Today to log or change. **Add a past period** fills in a start date and length, so cycles remembered from before Cadence count from the first day.
+
+### Cycles
+
+Median length, range, bleeding length, and a word for how steady the cycles are (*fairly steady*, *variable*, *highly variable*, said only after three complete cycles). Below them, every cycle is one row, lined up on its first day of bleeding and drawn to the same scale, so a 34-day cycle and a 72-day one sit side by side: bleeding, pain, fertile signs, and any temperature rise. Tap or drag across a row to read any day.
+
+### Insights
+
+- **Right now.** The phase, why, and how sure. Then a count from her own history, never a calendar forecast: *of the 5 past cycles that reached day 40, 2 had a period within two weeks*. After 90 days without a period it says, without alarm, that a doctor will want to know.
+- **Around your period.** A grid of her most frequent symptoms and moods, from ten days before a period starts to seven after, every period lined up on day 1 however long its cycle was. Tap a square for the count behind it. Below it, plain sentences for anything that clearly clusters before or during periods.
+- **Pain, last 90 days.** Pain on period days, pain away from them, severe days, painkiller days, and pain with bowel movements, peeing, or sex: the details an endometriosis specialist asks about.
+- **What goes together.** Movement (Cadence or Lift), each food, poor sleep, and high stress, compared against energy, pain, low mood, and bloating, the same day and the next.
+- **For a doctor.** A plain-text summary of cycles, bleeding, pain, patterns, and medication, to copy or share into a patient portal, the way Copy day works in Lift.
+
+### The rules behind the reading
+
+All of it lives in `public/cadence-core.js`, free of the page, and is tested in `tests/cadence.test.mjs`.
+
+- **Periods.** Bleeding days are grouped allowing up to two quiet days inside one episode, since PCOS bleeding often stops and starts. An episode is a period when it has a medium or heavier day, or at least two light days. Anything less is spotting: kept, counted in the doctor summary, but it never starts a cycle. A period starts on its first light-or-heavier day, so spotting just before it is counted as spotting before the period.
+- **Cycles.** From one period's first day to the day before the next. The cycle under way is never counted in averages, because its length is not known yet.
+- **Phase.** *Seen*: bleeding today. *Likely*, after ovulation: three waking temperatures in a row above the highest of the six before, the last at least 0.2 °C (0.3 °F) higher. The expected window for the next period is her own past shift-to-period lengths once two are known, otherwise the usual 10–16 days. *Possible*: egg-white mucus or a positive LH test in the last five days, with the caveat that LH can run high with PCOS without ovulation. Otherwise: *not clear yet*. Cycle day alone never names a phase.
+- **Patterns around a period.** Reported when a tag appears on at least 40% of the days in a window, at least 25 points more often than on other days, at least 1.6 times as often, across at least two cycles, with at least five logged days on each side.
+- **What goes together.** At least five days with a factor and five without, a difference of at least half a point of energy, a point of pain, or 20 percentage points of mood or bloating, and at least half the day-to-day spread. Bleeding days are left out, so the period itself can't pose as a food or a workout. *Consistent* means ten or more days on each side and a large difference; anything less is an *Early hint*. These are associations in the log, and say so.
+
+### Privacy
+
+Cadence days are their own table, `thermalnote_cycle_days`, keyed by profile and date like training days. The server files every row under the signed-in person and only ever reads that person's rows; there is no route that lists anyone else's. In Supabase the table has row level security on (and forced) with no policy granting anything, and the `anon` and `authenticated` roles have no privileges on it, so the publishable key and any browser can read nothing; only the server's secret key reaches it. Anyone holding that secret key, or the Supabase dashboard, can still see every table, so keep both to yourself.
+
+### Installing on a phone
+
+On Android, open the deployed address in Chrome and choose **Add to home screen** / **Install app**. Opened at `/` it installs as Thermalnote, with Lift, Notes, and Cadence shortcuts on a long press of the icon. Opened at `/cadence` it installs as **Cadence**, with its own rose icon, opening straight into today's log. Sign in once; the session lasts seven days. A small service worker keeps the app's own files for a fast launch on a weak signal. It asks the network first, so updates arrive on the next open, and it never stores notes, days, or cycle logs.
+
 ## Notes and images
 
 - Notes save automatically after a brief pause and periodically during continuous typing. Click the save status or press Ctrl/Cmd+S to save immediately.
@@ -166,7 +221,7 @@ The notes schema and private image bucket were installed on September 16, 2026. 
 
 To connect Supabase:
 
-1. For a new installation, run `supabase.sql`, `supabase-auth.sql`, `supabase-workout.sql`, then `supabase-profiles.sql` in this project's SQL editor. A notebook installed before study marks existed needs `supabase-marks.sql` once as well; it adds the `marks` column and replaces the save function, and it does not touch a word of existing notes. They create private notes, version-checked save/delete functions, a private images bucket, durable sessions, a shared login attempt limit, and the training-day table with its own version-checked save. They do not open anonymous access or alter unrelated tables.
+1. For a new installation, run `supabase.sql`, `supabase-auth.sql`, `supabase-workout.sql`, `supabase-profiles.sql`, then `supabase-cadence.sql` in this project's SQL editor. An existing installation needs only `supabase-cadence.sql`, once, before Cadence can save; it adds one table and one function and touches nothing else. A notebook installed before study marks existed needs `supabase-marks.sql` once as well; it adds the `marks` column and replaces the save function, and it does not touch a word of existing notes. They create private notes, version-checked save/delete functions, a private images bucket, durable sessions, a shared login attempt limit, and the training-day table with its own version-checked save. They do not open anonymous access or alter unrelated tables.
 2. Set these values in the private `.env` file:
 
    ```dotenv
@@ -192,7 +247,7 @@ npm test
 npm run check
 ```
 
-Tests cover character age tracking, edits in the middle of repeated text, persistent storage, stale-save rejection, login, cross-origin write protection, private image access, image validation, and sessions and login limits shared by multiple server instances. They also cover confidence decay and review, marks riding along with edits, confidence resetting when a marked passage changes, re-anchoring marks whose text has moved, and storing marks beside a note without altering it. On the training side they cover day storage and its version conflicts, the day API's authentication and date validation, the 4am day boundary, and the set arithmetic behind volume and summaries. For the body they check that every muscle's meshes exist in the shipped model and every movement targets muscles that exist, that a logged day heats its primary muscles harder than its secondary ones and leaves untrained muscles cold, that heat halves on its half-life and stacked sessions never pass fully worked, and that unlogged sets and unmapped movements contribute nothing.
+Tests cover character age tracking, edits in the middle of repeated text, persistent storage, stale-save rejection, login, cross-origin write protection, private image access, image validation, and sessions and login limits shared by multiple server instances. They also cover confidence decay and review, marks riding along with edits, confidence resetting when a marked passage changes, re-anchoring marks whose text has moved, and storing marks beside a note without altering it. For Cadence they cover grouping bleeding into periods and spotting, measuring cycles without counting the unfinished one, comparing the current cycle only with her own past, naming a phase only on bleeding, a sustained temperature rise, or fertile signs, finding symptoms that cluster before periods while ignoring one-offs, lifestyle comparisons that need days on both sides and leave bleeding out, pain away from the period, the doctor summary, and that each profile's cycle days are private and version-checked. On the training side they cover day storage and its version conflicts, the day API's authentication and date validation, the 4am day boundary, and the set arithmetic behind volume and summaries. For the body they check that every muscle's meshes exist in the shipped model and every movement targets muscles that exist, that a logged day heats its primary muscles harder than its secondary ones and leaves untrained muscles cold, that heat halves on its half-life and stacked sessions never pass fully worked, and that unlogged sets and unmapped movements contribute nothing.
 
 ## The 3D model
 

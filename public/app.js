@@ -1,6 +1,7 @@
 import { HeatLayer } from './heat.js';
 import { $, api, toast, backup, escapeHTML, now, useBackupProfile } from './core.js';
 import { initWorkout, loadWorkout, flushDays, setProfile } from './workout.js';
+import { initCadence, loadCadence, flushCadence } from './cadence.js';
 import { TypingMeter, MAX_STROKE } from './typing.js';
 import { MarkLayer, anchorMarks, isDue, parseMarks, retention, review } from './marks.js';
 import { CARD_ATTRS, cardText, cardsIn, heatName, makeCard, moveToOtherSide, normalizeCards, paintCards, placeCard, prepareCard, readState, serializeNote, sideOf, unwrapCard, writeState } from './cards.js';
@@ -65,7 +66,7 @@ title.addEventListener('paste',event=>{event.preventDefault();document.execComma
 $('save-status').addEventListener('click',()=>flush());
 $('retry-save').addEventListener('click',()=>{const failed=[...state.queues.values()].find(q=>q.error);if(failed?.error.status===401){showLogin();return;}for(const[id,q]of state.queues){if(q.error?.status!==409){q.error=null;q.retryCount=0;save(id);}}});
 $('copy-recovery').addEventListener('click',async()=>{let id=state.active;if(queue(id).error?.status!==409)id=[...state.queues].find(([,q])=>q.error?.status===409)?.[0];if(!id)return;const old=state.notes.get(id);const copy={...old,id:crypto.randomUUID(),title:(old.title||'Untitled')+' (recovered)',marks:(old.marks||[]).map(mark=>({...mark})),version:0,created_at:now(),updated_at:now()};state.notes.set(copy.id,copy);dirty(copy);selectNote(copy.id);await save(copy.id);if(queue(copy.id).error)return;state.notes.delete(id);state.queues.delete(id);await drafts('delete',id);try{const cloud=(await api('/api/notes')).find(n=>n.id===id);if(cloud)state.notes.set(id,cloud);}catch{}renderList();toast('Recovered copy saved.');});
-$('logout').addEventListener('click',async()=>{if(state.uploading){toast('Let the image finish uploading before signing out.');return;}if(!await flush()||!await flushDays()){toast('Finish saving your changes before signing out.');return;}try{await api('/api/logout',{method:'POST',body:'{}'});location.reload();}catch(error){toast(error.message);}});
+$('logout').addEventListener('click',async()=>{if(state.uploading){toast('Let the image finish uploading before signing out.');return;}if(!await flush()||!await flushDays()||!await flushCadence()){toast('Finish saving your changes before signing out.');return;}try{await api('/api/logout',{method:'POST',body:'{}'});location.reload();}catch(error){toast(error.message);}});
 $('heat-toggle').setAttribute('aria-pressed',String(heat.enabled));$('heat-toggle').lastChild.textContent=heat.enabled?'Heat on':'Heat off';$('heat-toggle').addEventListener('click',()=>{const enabled=heat.toggle();$('heat-toggle').setAttribute('aria-pressed',String(enabled));$('heat-toggle').lastChild.textContent=enabled?'Heat on':'Heat off';});
 // One gesture while writing: select what you could not repeat back and it becomes a card. Its border carries the temperature.
 function afterCardEdit(){paintCards(editor,Date.now(),state.direction);heat.update(editor);capture();resetLengths?.();}
@@ -375,23 +376,28 @@ window.addEventListener('beforeunload',event=>{if(state.uploading||[...state.que
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});window.addEventListener('online',()=>{for(const[id,q]of state.queues)if(q.error&&![401,409].includes(q.error.status)){q.error=null;q.retryCount=0;save(id);}});
 let toolsRegistered=false;
 function registerTools(){if(toolsRegistered||!document.modelContext?.registerTool)return;toolsRegistered=true;try{document.modelContext.registerTool({name:'list_notes',title:'List notes',description:'List titles and IDs in the signed-in notebook.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:true},execute:async()=>({notes:[...state.notes.values()].map(({id,title})=>({id,title}))})});document.modelContext.registerTool({name:'create_note',title:'Create a note',description:'Create and save a note, then open it in the editor.',inputSchema:{type:'object',properties:{title:{type:'string'},text:{type:'string'}},required:['title','text'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute:async input=>{if(typeof input?.title!=='string'||typeof input?.text!=='string')throw Error('Title and text are required.');const id=await newNote();title.textContent=input.title;editor.innerHTML=textWithLinks(input.text);capture();await save(id);if(queue(id).error)throw queue(id).error;return{id,title:input.title,saved:true};}});}catch{/* Unsupported experimental browser capability does not affect the notebook. */}}
-const MODES={workout:'mode-workout',notes:'mode-notes'};
-const readMode=()=>{const hash=location.hash.replace(/^#\/?/,'');return MODES[hash]?hash:(localStorage.getItem('thermalnote-mode')||'workout');};
+const MODES={workout:'mode-workout',notes:'mode-notes',cadence:'mode-cadence'};
+const TITLES={workout:'Lift · Thermalnote',notes:'Thermalnote',cadence:'Cadence'};
+// /cadence opens straight into Cadence, so it can be installed on a phone as an app of its own.
+const readMode=()=>{const hash=location.hash.replace(/^#\/?/,'');if(MODES[hash])return hash;if(location.pathname==='/cadence')return 'cadence';try{return localStorage.getItem('thermalnote-mode')||'workout';}catch{return 'workout';}};
+$('manifest').href=location.pathname==='/cadence'?'/cadence.webmanifest':'/manifest.webmanifest';
+// The service worker only keeps the app's own files for a fast, flaky-network launch. It never stores notes or days.
+if('serviceWorker' in navigator&&(location.protocol==='https:'||['127.0.0.1','localhost'].includes(location.hostname)))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 async function setMode(next){
   if(!MODES[next])next='workout';
   try{localStorage.setItem('thermalnote-mode',next);}catch{/* Private browsing still switches, it just will not remember. */}
   if(location.hash!=='#/'+next)history.replaceState(null,'','#/'+next);
   for(const[name,id]of Object.entries(MODES))$(id).hidden=name!==next;
   for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-current',String(button.dataset.mode===next));
-  document.title=next==='workout'?'Lift · Thermalnote':'Thermalnote';
-  try{await (next==='workout'?loadWorkout():openNotes());}catch(error){if(error.status===401)showLogin();else toast(error.message);}
+  document.title=TITLES[next];
+  try{await (next==='workout'?loadWorkout():next==='cadence'?loadCadence():openNotes());}catch(error){if(error.status===401)showLogin();else toast(error.message);}
 }
 let started=false,profile;
 async function enterApp(session){
   // Someone else signing in on a tab whose session ran out starts clean; the last person's unsaved work stays in their own draft store.
   if(started&&session.profile!==profile){location.reload();return;}
   profile=session.profile;useBackupProfile(profile);setProfile(profile);state.storage=session.storage;$('login-view').hidden=true;$('app-view').hidden=false;
-  if(!started){started=true;initWorkout({onUnauthorized:showLogin});}
+  if(!started){started=true;initWorkout({onUnauthorized:showLogin});initCadence({onUnauthorized:showLogin});}
   await setMode(readMode());
 }
 document.addEventListener('click',event=>{const target=event.target.closest('[data-mode]');if(target)setMode(target.dataset.mode);});

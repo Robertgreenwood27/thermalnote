@@ -8,6 +8,7 @@
   <link rel="icon" href="/favicon.png" type="image/png" sizes="256x256">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <link id="manifest" rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -22,7 +23,7 @@
   </div>
   <div id="app-view" hidden>
   <div id="mode-workout" class="mode-workout" hidden>
-    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button></div><div class="w-top-right"><button id="w-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="w-body-open" class="linkish">Body</button><button id="w-history-open" class="linkish">History</button></div></header>
+    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="cadence">Cadence</button></div><div class="w-top-right"><button id="w-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="w-body-open" class="linkish">Body</button><button id="w-history-open" class="linkish">History</button></div></header>
     <div id="w-day" class="w-pane">
       <div class="w-datebar"><button id="w-prev" class="icon-button" aria-label="Previous day">‹</button><span class="w-dateblock"><button id="w-date">Today</button><small id="w-subdate"></small></span><button id="w-next" class="icon-button" aria-label="Next day">›</button></div>
       <div class="w-scroll">
@@ -76,6 +77,36 @@
       <div id="w-body-panel" class="body-panel"></div>
     </div>
   </div>
+  <div id="mode-cadence" class="mode-cadence" hidden>
+    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="cadence">Cadence</button></div><button id="c-status" class="save-status" title="Save now" aria-live="polite">Saved</button></header>
+    <div id="c-today" class="w-pane">
+      <div class="w-datebar"><button id="c-prev" class="icon-button" aria-label="Previous day">‹</button><span class="w-dateblock"><button id="c-date">Today</button><small id="c-subdate"></small></span><button id="c-next" class="icon-button" aria-label="Next day">›</button></div>
+      <div class="w-scroll c-scroll"><div id="c-hero" class="c-hero"></div><div id="c-log"></div><p class="c-saved-note">Every tap saves on its own. Close the app whenever you like.</p></div>
+    </div>
+    <div id="c-calendar" class="w-pane" hidden>
+      <div class="w-datebar"><button id="c-month-prev" class="icon-button" aria-label="Previous month">‹</button><span class="w-dateblock"><strong id="c-month"></strong></span><button id="c-month-next" class="icon-button" aria-label="Next month">›</button></div>
+      <div class="w-scroll c-scroll">
+        <div id="c-cal" class="c-cal"></div>
+        <div class="c-legend c-cal-legend"><span class="c-legend-item"><i class="sw bleed"></i>Bleeding</span><span class="c-legend-item"><i class="dot pain"></i>Pain 4+</span><span class="c-legend-item"><i class="dot sign"></i>Fertile sign</span><span class="c-legend-item"><i class="sw ovring"></i>Likely ovulation</span></div>
+        <p class="c-note-line">Tap a day to log or change it. Nothing here is predicted: every mark is something you logged, and the ovulation ring appears only after a sustained temperature rise.</p>
+        <section class="c-card c-past">
+          <h2 class="c-card-title">Add a past period</h2>
+          <p class="c-muted">Remember when earlier periods started? Add them here and Cadence can compare cycles from the start.</p>
+          <div class="c-past-row"><label class="c-past-label">Started<input id="c-past-start" type="date"></label><label class="c-past-label">Lasted<select id="c-past-len" class="daily-select"><option value="2">2 days</option><option value="3">3 days</option><option value="4">4 days</option><option value="5" selected>5 days</option><option value="6">6 days</option><option value="7">7 days</option><option value="8">8 days</option><option value="10">10 days</option><option value="14">14 days</option></select></label></div>
+          <button id="c-past-add" class="primary" type="button">Add period</button>
+        </section>
+      </div>
+    </div>
+    <div id="c-cycles" class="w-pane" hidden>
+      <div class="w-datebar c-titlebar"><strong>Cycles</strong></div>
+      <div class="w-scroll c-scroll" id="c-cycles-body"></div>
+    </div>
+    <div id="c-insights" class="w-pane" hidden>
+      <div class="w-datebar c-titlebar"><strong>Insights</strong></div>
+      <div class="w-scroll c-scroll" id="c-insights-body"></div>
+    </div>
+    <nav id="c-tabs" class="c-tabs" aria-label="Cadence"></nav>
+  </div>
   <div id="mode-notes" class="app-shell" hidden>
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-top"><button id="new-note" class="new-note"><span aria-hidden="true">＋</span> New note <kbd>Ctrl N</kbd></button><button id="close-sidebar" class="icon-button mobile-only" aria-label="Close notes">×</button></div>
@@ -86,7 +117,7 @@
     </aside>
     <button id="sidebar-shade" class="sidebar-shade" aria-label="Close notes" hidden></button>
     <main class="main">
-      <header class="topbar"><div class="breadcrumbs"><button id="open-sidebar" class="icon-button mobile-only" aria-label="Open notes">☰</button><span id="crumb-title">New note</span></div><div class="top-actions"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button></div><span class="study-group"><button id="study-direction" class="study-direction" type="button" aria-pressed="false">F→B</button><button id="study-button" class="study-button" title="Review what you marked"><span id="study-count">All cool</span></button></span><button id="save-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="delete-note" class="icon-button" aria-label="Delete note" title="Delete note">⌫</button></div></header>
+      <header class="topbar"><div class="breadcrumbs"><button id="open-sidebar" class="icon-button mobile-only" aria-label="Open notes">☰</button><span id="crumb-title">New note</span></div><div class="top-actions"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="cadence">Cadence</button></div><span class="study-group"><button id="study-direction" class="study-direction" type="button" aria-pressed="false">F→B</button><button id="study-button" class="study-button" title="Review what you marked"><span id="study-count">All cool</span></button></span><button id="save-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="delete-note" class="icon-button" aria-label="Delete note" title="Delete note">⌫</button></div></header>
       <div id="save-error" class="save-error" role="alert" hidden><span></span><button id="retry-save">Try again</button><button id="copy-recovery" hidden>Keep as new note</button></div>
       <div class="editor-scroll" id="editor-scroll">
         <article class="writing-surface">

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { createStorage, PRIMARY } from './lib/storage.mjs';
 const project=path.dirname(fileURLToPath(import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.glb':'model/gltf-binary'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.glb':'model/gltf-binary','.webmanifest':'application/manifest+json'};
 const imageExtensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
@@ -91,6 +91,13 @@ export async function createApp({env=process.env,dataDirectory=env.DATA_DIR||pat
           if(!input.data||typeof input.data!=='object'||Array.isArray(input.data))throw fail('A day needs data.');
           return json(res,200,await storage.saveDay(user.id,date,input.data,input.version));
         }
+        if(pathname==='/api/cycle'&&req.method==='GET')return json(res,200,await storage.listCycle(user.id));
+        if(pathname.startsWith('/api/cycle/')&&req.method==='PUT'){
+          const date=pathname.slice('/api/cycle/'.length);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw fail('Invalid day.');
+          const input=await body(req,256*1024);if(!Number.isSafeInteger(input.version)||input.version<0)throw fail('Invalid day version.');
+          if(!input.data||typeof input.data!=='object'||Array.isArray(input.data))throw fail('A day needs data.');
+          return json(res,200,await storage.saveCycle(user.id,date,input.data,input.version));
+        }
         if(pathname==='/api/images/sign'&&req.method==='POST'){
           if(!storage.signUpload)throw fail('Direct upload is unavailable.',400);
           const input=await body(req,4096);
@@ -108,7 +115,7 @@ export async function createApp({env=process.env,dataDirectory=env.DATA_DIR||pat
         }
         throw fail('Not found.',404);
       }
-      const publicFiles={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/heat.js':'heat.js','/marks.js':'marks.js','/cards.js':'cards.js','/typing.js':'typing.js','/core.js':'core.js','/workout.js':'workout.js','/movements.js':'movements.js','/muscles.js':'muscles.js','/recovery.js':'recovery.js','/plan.js':'plan.js','/body.js':'body.js','/body3d.js':'body3d.js','/body-muscles.glb':'body-muscles.glb','/vendor/three.module.js':'vendor/three.module.js','/vendor/OrbitControls.js':'vendor/OrbitControls.js','/vendor/GLTFLoader.js':'vendor/GLTFLoader.js','/vendor/BufferGeometryUtils.js':'vendor/BufferGeometryUtils.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/favicon.ico':'favicon.ico','/favicon.png':'favicon.png','/apple-touch-icon.png':'apple-touch-icon.png'};
+      const publicFiles={'/':'index.html','/index.html':'index.html','/cadence':'index.html','/cadence.js':'cadence.js','/cadence-core.js':'cadence-core.js','/sw.js':'sw.js','/manifest.webmanifest':'manifest.webmanifest','/cadence.webmanifest':'cadence.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/cadence-192.png':'cadence-192.png','/cadence-512.png':'cadence-512.png','/cadence-maskable-512.png':'cadence-maskable-512.png','/app.js':'app.js','/heat.js':'heat.js','/marks.js':'marks.js','/cards.js':'cards.js','/typing.js':'typing.js','/core.js':'core.js','/workout.js':'workout.js','/movements.js':'movements.js','/muscles.js':'muscles.js','/recovery.js':'recovery.js','/plan.js':'plan.js','/body.js':'body.js','/body3d.js':'body3d.js','/body-muscles.glb':'body-muscles.glb','/vendor/three.module.js':'vendor/three.module.js','/vendor/OrbitControls.js':'vendor/OrbitControls.js','/vendor/GLTFLoader.js':'vendor/GLTFLoader.js','/vendor/BufferGeometryUtils.js':'vendor/BufferGeometryUtils.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/favicon.ico':'favicon.ico','/favicon.png':'favicon.png','/apple-touch-icon.png':'apple-touch-icon.png'};
       if(!publicFiles[pathname]||!['GET','HEAD'].includes(req.method))throw fail('Not found.',404);
       // The 3D body and the vendored Three.js are megabytes that rarely change. `no-cache` still
       // asks every time, but an unchanged file answers 304 instead of sending itself again.
