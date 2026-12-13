@@ -1,0 +1,16 @@
+{
+  "name": "thermalnote-ios",
+  "private": true,
+  "description": "The iPhone app around Thermalnote, so Audio Driller keeps going with the screen locked.",
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

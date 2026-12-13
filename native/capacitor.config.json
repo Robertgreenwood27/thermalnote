@@ -1,0 +1,13 @@
+{
+  "appId": "com.thermalnote.app",
+  "appName": "Thermalnote",
+  "webDir": "www",
+  "server": {
+    "url": "https://YOUR-THERMALNOTE-ADDRESS",
+    "allowNavigation": []
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

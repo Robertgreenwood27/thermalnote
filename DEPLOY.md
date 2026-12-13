@@ -4,7 +4,7 @@ The repository includes the Vercel Function, static interface, persistent Supaba
 
 ## 1. Finish Supabase setup
 
-Open the SQL editor for project **thermalnote** (`sedyckmbnyydsfjoycuz`). The notes schema and image bucket in `supabase.sql` have already been applied to this project. Run the additional **`supabase-auth.sql`** file to create the private session tables and login limit function. For a fresh project, run both SQL files in that order.
+Open the SQL editor for project **thermalnote** (`sedyckmbnyydsfjoycuz`). The notes schema and image bucket in `supabase.sql` have already been applied to this project. Run the additional **`supabase-auth.sql`** file to create the private session tables and login limit function, and **`supabase-audio.sql`** for Audio's question bank and answer log. For a fresh project, run both SQL files in that order.
 
 In Project Settings → API Keys, copy the server secret key (`sb_secret_…`) or legacy `service_role` key. The publishable key cannot access the private notes and must not be used as the server key.
 

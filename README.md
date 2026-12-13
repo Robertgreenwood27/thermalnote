@@ -1,11 +1,12 @@
 # Thermalnote
 
-Two modes behind one sign-in, for the two things being worked on daily.
+Three modes behind one sign-in.
 
 - **Lift** — a training log built for speed: structured sets, last session's numbers already filled in, personal bests, food and protein, and a copy button that puts the whole day on the clipboard.
+- **Audio** — practice exam questions read aloud and answered by voice, hands-free, with the same spaced review as cards.
 - **Notes** — a private, black notebook with text that cools from red through orange, gold, and blue to white. Notes have titles, autosave, rich text, links, and inline images. Cards made from your notes carry that same temperature in their borders, so the page shows what you still need to study.
 
-The app opens in whichever mode was used last. The switch in the top bar moves between them, and the mode lives in the address (`#/workout`, `#/notes`), so either one can be pinned to a phone's home screen as its own icon.
+The app opens in whichever mode was used last. The switch in the top bar moves between them, and the mode lives in the address (`#/workout`, `#/audio`, `#/notes`), so any of them can be pinned to a phone's home screen as its own icon.
 
 ## Open the app
 
@@ -156,6 +157,46 @@ Writing stays writing. When a passage is something you could not repeat back, se
 - A card's confidence is stored on the card itself in the note's HTML, so it needs no extra database column and moves with the card. Flip state and colors are painted while the note is open and are never saved.
 - Passages marked before cards existed still paint and still come up for review. Selecting one and pressing Ctrl/Cmd+M turns it into a card and carries its review history over.
 
+## Audio
+
+**Audio** is a third mode for studying practice exam questions by ear: phone in a pocket, earbuds in, hands busy. It reads a question and its options, listens for the answer, and moves on by itself.
+
+- **Answering.** Say a letter (**A**–**D**), a NATO word (**alpha**–**delta**, the most reliable in noise), or a number (**one**–**four**). For a choose-two question say both: **A and C**. "B, no wait, C" counts as C.
+- **Right** plays a rising tone, then a two-second pause in which **explain** reads the explanation. **Wrong** plays a falling tone and says the right answer and why. A missed question comes back a few questions later.
+- **Commands:** **repeat**, **skip**, **explain**, **pause**, **resume**, **I don't know** (reveals the answer and marks the question for review), **end session** (says the score and stops).
+- **Not understood is never wrong.** Mumbling, noise, or a letter that isn't an option gets "Sorry, I did not catch that". After three tries the question is set aside for later, ungraded. Silence prompts once, then reads the options again, then pauses.
+- **Study modes:** All questions, Weakest, Missed (wrong last time or marked), One category, Random, and Listen only, which reads each question, waits, and gives the answer without using the microphone.
+
+Questions are remembered the way cards are: the same half-lives and the same red-to-blue cooling, worked out from every answer ever given. A right answer cools a question and it comes round less often; a right answer that needed a repeat counts as hard; a miss makes it red again. "I don't know" marks a question until it has been answered right twice in a row. Mastery per CompTIA domain is on the Audio page, counting questions never tried as not known yet.
+
+### Locked screen: use the iPhone app
+
+In a browser, Audio works with the screen on: Safari speaks and listens, **Pocket** blacks out the screen and ignores touches, and the screen stays awake. A locked iPhone stops any web page's speech and microphone, so for studying in a pocket with the screen off there is a small iPhone app in [`native/`](native/README.md). It loads this same site and runs the session natively, on Apple's on-device speech engines, with earbud play/pause, next, and previous working as pause, skip, and repeat. It needs a Mac with Xcode to install.
+
+### Questions
+
+Under **Questions** on the Audio page, paste or choose a file in either form:
+
+```
+12. Which port does SMTP use?
+A. 21
+B. 25
+C. 110
+D. 143
+Answer: B
+Explanation: SMTP relays mail on port 25.
+Domain: 2.0 Networking
+Core: 1201
+```
+
+or JSON: `{"questions":[{"question":"…","options":["…","…"],"answer":"B","explanation":"…","domain":"2.0 Networking","core":"1201"}]}`. Questions start with `12.`, `Q12:`, or `Question 12:`, or follow a line of `---`. An option ending in `*` also marks the answer. `Choose two` questions take `Answer: A, C`. Domains can be given as `2`, `2.0`, `Networking`, or in full. **Check** shows what would import and what wouldn't, and why, without saving anything.
+
+A question that mentions an exhibit, an image, a diagram, or dragging and dropping is kept but left out of audio sessions, as is anything too long to hold in your head. `Visual: yes` or `"audio": false` does the same by hand. Optional `spoken` text replaces what is read aloud, for example `"spoken":"one ninety two dot one sixty eight"` for an address. Importing the same question again updates it and keeps its history, because a question's id comes from its text. **Add sample questions** loads thirteen to try it with, one of which needs a picture and so stays out of audio sessions.
+
+Explanations are never generated during a session. Missing ones are written before import, marked `"explanationSource":"generated"` until checked. `node tools/questions.mjs check questions.txt` reports what will import, which questions need a picture, and which have no explanation; `json` converts text to JSON.
+
+Answers are an append-only log (`thermalnote_attempts`), so an answer saved twice, replayed from the browser's offline copy, or sent from the iPhone app after the phone was locked, is still counted once.
+
 ## Storage configuration
 
 The `STORAGE_MODE` setting selects storage. Local mode stores notes in `data/notes.sqlite` and images in `data/uploads`. Back up the whole `data` directory while the server is stopped. Browser draft backups are only a recovery aid; the server database is the source of truth.
@@ -166,7 +207,7 @@ The notes schema and private image bucket were installed on September 16, 2026. 
 
 To connect Supabase:
 
-1. For a new installation, run `supabase.sql`, `supabase-auth.sql`, `supabase-workout.sql`, then `supabase-profiles.sql` in this project's SQL editor. A notebook installed before study marks existed needs `supabase-marks.sql` once as well; it adds the `marks` column and replaces the save function, and it does not touch a word of existing notes. They create private notes, version-checked save/delete functions, a private images bucket, durable sessions, a shared login attempt limit, and the training-day table with its own version-checked save. They do not open anonymous access or alter unrelated tables.
+1. For a new installation, run `supabase.sql`, `supabase-auth.sql`, `supabase-workout.sql`, `supabase-profiles.sql`, then `supabase-audio.sql` in this project's SQL editor. An existing installation needs only `supabase-audio.sql`, once, for Audio; it adds two tables and changes nothing else. A notebook installed before study marks existed needs `supabase-marks.sql` once as well; it adds the `marks` column and replaces the save function, and it does not touch a word of existing notes. They create private notes, version-checked save/delete functions, a private images bucket, durable sessions, a shared login attempt limit, and the training-day table with its own version-checked save. They do not open anonymous access or alter unrelated tables.
 2. Set these values in the private `.env` file:
 
    ```dotenv
