@@ -159,7 +159,7 @@ Writing stays writing. When a passage is something you could not repeat back, se
 
 ## Audio
 
-**Audio** is a third mode for studying practice exam questions by ear: phone in a pocket, earbuds in, hands busy. It reads a question and its options, listens for the answer, and moves on by itself.
+**Audio** is a third mode for studying practice exam questions by ear: screen on, earbuds in, hands busy. It reads a question and its options, listens for the answer, and moves on by itself.
 
 - **Answering.** Say a letter (**A**–**D**), a NATO word (**alpha**–**delta**, the most reliable in noise), or a number (**one**–**four**). For a choose-two question say both: **A and C**. "B, no wait, C" counts as C.
 - **Right** plays a rising tone, then a two-second pause in which **explain** reads the explanation. **Wrong** plays a falling tone and says the right answer and why. A missed question comes back a few questions later.
@@ -169,9 +169,9 @@ Writing stays writing. When a passage is something you could not repeat back, se
 
 Questions are remembered the way cards are: the same half-lives and the same red-to-blue cooling, worked out from every answer ever given. A right answer cools a question and it comes round less often; a right answer that needed a repeat counts as hard; a miss makes it red again. "I don't know" marks a question until it has been answered right twice in a row. Mastery per CompTIA domain is on the Audio page, counting questions never tried as not known yet.
 
-### Locked screen: use the iPhone app
+### Screen on
 
-In a browser, Audio works with the screen on: Safari speaks and listens, **Pocket** blacks out the screen and ignores touches, and the screen stays awake. A locked iPhone stops any web page's speech and microphone, so for studying in a pocket with the screen off there is a small iPhone app in [`native/`](native/README.md). It loads this same site and runs the session natively, on Apple's on-device speech engines, with earbud play/pause, next, and previous working as pause, skip, and repeat. It needs a Mac with Xcode to install.
+Audio runs on the browser's own speech: Safari or Chrome reads the questions and listens for answers, with no paid service involved. Keep the screen on while studying. **Pocket** blacks it out and ignores touches until held for a second, and the page asks the browser to keep the screen awake. If the page is hidden mid-question (a phone call, switching apps, the screen locking), the session stops cleanly and reads the question again when you come back. Use Safari itself rather than a home-screen icon on iPhone: speech recognition has not been reliable in home-screen web apps.
 
 ### Questions
 
@@ -195,7 +195,7 @@ A question that mentions an exhibit, an image, a diagram, or dragging and droppi
 
 Explanations are never generated during a session. Missing ones are written before import, marked `"explanationSource":"generated"` until checked. `node tools/questions.mjs check questions.txt` reports what will import, which questions need a picture, and which have no explanation; `json` converts text to JSON.
 
-Answers are an append-only log (`thermalnote_attempts`), so an answer saved twice, replayed from the browser's offline copy, or sent from the iPhone app after the phone was locked, is still counted once.
+Answers are an append-only log (`thermalnote_attempts`), so an answer saved twice, or replayed from the browser's offline copy, is still counted once.
 
 ## Storage configuration
 

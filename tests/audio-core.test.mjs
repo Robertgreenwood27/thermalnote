@@ -131,7 +131,7 @@ test('silence prompts, then reads the options, then pauses; resume asks the ques
  assert.equal(snap.stats.correct,1);
 });
 
-test('pause by voice and by earbud, end by voice with a summary',()=>{
+test('pause by voice and by button, end by voice with a summary',()=>{
  const session=createSession({items:[Q1,Q3]});
  const [speak]=session.dispatch({type:'start'});
  const listening=session.dispatch({type:'spoken',ticket:speak.ticket}).find(effect=>effect.type==='listen');
@@ -163,15 +163,11 @@ test('a phone call stops everything; afterwards the question starts again',()=>{
  const back=session.dispatch({type:'interruptionEnded',resume:true});
  assert.match(back.at(-1).text,/^Resuming\. Again\. Which port/);
  const quiet=createSession({items:[Q1]});quiet.dispatch({type:'start'});quiet.dispatch({type:'interrupted'});
- assert.deepEqual(quiet.dispatch({type:'interruptionEnded',resume:false}),[]);
- assert.equal(quiet.snapshot().phase,'paused','without permission to resume it waits for play');
-});
-
-test('earbuds coming out pause without saying anything out loud',()=>{
- const session=createSession({items:[Q1]});session.dispatch({type:'start'});
- const effects=session.dispatch({type:'routeLost'});
- assert.ok(!effects.some(effect=>effect.type==='speak'));
- assert.equal(session.snapshot().phase,'paused');
+ assert.equal(quiet.dispatch({type:'interruptionEnded',resume:false}).at(-1).mode,'paused','without permission to resume it listens for resume');
+ assert.equal(quiet.snapshot().phase,'paused');
+ const held=createSession({items:[Q1]});held.dispatch({type:'start'});held.dispatch({type:'pause'});held.dispatch({type:'interrupted'});
+ assert.ok(!held.dispatch({type:'interruptionEnded',resume:true}).some(effect=>effect.type==='speak'),'a session paused by hand stays paused after the page comes back');
+ assert.equal(held.snapshot().phase,'paused');
 });
 
 test('without a microphone the session carries on as passive review',()=>{
@@ -210,15 +206,3 @@ test('the scripts read naturally',()=>{
  assert.equal(answerScript(Q1),'The answer is B: 25.');
 });
 
-test('the core runs as a plain script, the way the iPhone app loads it into JavaScriptCore',async()=>{
- const {readFile}=await import('node:fs/promises');const vm=await import('node:vm');
- const source=await readFile(new URL('../public/audio-core.js',import.meta.url),'utf8');
- assert.ok(!/^\s*import\b/m.test(source),'no imports: JavaScriptCore has no module loader here');
- // Exactly the transform in native/ios/App/App/DrillerRuntime.swift.
- const script=source.replace(/^export /gm,'');
- const context=vm.createContext({});
- vm.runInContext(`${script}\nvar __s=createSession(${JSON.stringify({items:[Q1],sessionId:'n'})});`,context);
- const effects=JSON.parse(vm.runInContext(`JSON.stringify(__s.dispatch({type:'start'}))`,context));
- assert.equal(effects[0].type,'speak');
- assert.match(effects[0].text,/^Question 1\. Which port/);
-});

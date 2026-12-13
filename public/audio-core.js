@@ -1,7 +1,5 @@
 // Audio Driller's brain: what was said, what it means, and what happens next.
-// No imports and no DOM, on purpose. The same file runs in the page and, unchanged, inside the
-// iPhone app's JavaScriptCore, which keeps running with the screen locked when a web view does not.
-// The app strips the word `export` and calls createSession(); nothing else here may depend on a module system.
+// No imports and no DOM, on purpose: every decision the session makes is here, and Node tests all of it.
 
 export const LETTERS='ABCDEFGH';
 export const DEFAULTS={listenMs:7000,pausedListenMs:30000,afterMs:2200,thinkMs:6000,maxUnclear:3,maxSilence:3,maxErrors:3,requeueGap:4,maxRequeues:2,rounds:Infinity};
@@ -61,7 +59,7 @@ export function interpret(texts){
  return{kind:'unclear',heard:normalize(list[0]||'')};
 }
 // A belt to go with the braces of never listening while speaking: a transcript made only of words
-// the app itself just said is our own voice coming back, and is ignored rather than answered.
+// the page itself just said is our own voice coming back (speakers, not earbuds), and is ignored rather than answered.
 export function isEcho(heard,spoken){
  const words=normalize(heard).split(' ').filter(Boolean);
  if(words.length<3)return false;
@@ -244,7 +242,7 @@ export function createSession({items=[],mode='voice',sessionId='session',options
   s.attempt.silence++;
   if(s.attempt.silence>=config.maxSilence){
    s.resumeTo='ask';s.phase='paused';
-   return[...speak('No answer heard, so I have paused. Say resume, or press play on your earbuds.')];
+   return[...speak('No answer heard, so I have paused. Say resume when you are ready.')];
   }
   s.phase='reprompt';
   if(s.attempt.silence===1)return speak(`Your answer? Say ${letterList(optionCount())}, or repeat.`);
@@ -253,7 +251,7 @@ export function createSession({items=[],mode='voice',sessionId='session',options
  function onListenError(error){
   if(error==='denied'){
    s.micBroken=true;s.mode='passive';
-   if(s.phase==='paused')return speak('The microphone is not available, so I will read the answers out instead. Press play to continue.');
+   if(s.phase==='paused')return speak('The microphone is not available, so I will read the answers out instead. Tap resume to continue.');
    s.phase='asking';
    return speak('The microphone is not available, so I will read the answers out instead.');
   }
@@ -261,7 +259,7 @@ export function createSession({items=[],mode='voice',sessionId='session',options
   if(s.errors>=config.maxErrors){
    s.micBroken=s.phase!=='paused';
    s.resumeTo=s.answered?'next':'ask';s.phase='paused';
-   return speak('Speech recognition is not working right now, so I have paused. Press play on your earbuds to try again.');
+   return speak('Speech recognition is not working right now, so I have paused. Tap resume to try again.');
   }
   s.phase=s.phase==='paused'?'paused':'retry';
   return[{type:'wait',ms:800*s.errors,ticket:ticket()}];
@@ -291,7 +289,7 @@ export function createSession({items=[],mode='voice',sessionId='session',options
    case 'heard':return['listening','after','paused'].includes(s.phase)?onHeard(event.texts??event.text):[];
    case 'silence':return['listening','after','paused'].includes(s.phase)?onSilence():[];
    case 'listenError':return onListenError(event.error);
-   // Buttons, earbud presses, and the lock screen.
+   // The buttons on the page.
    case 'pause':return pause(event.say!==false);
    case 'resume':if(s.phase==='paused'&&s.micBroken&&event.retryMic){s.micBroken=false;if(s.mode==='passive'&&event.voice)s.mode='voice';}return resume();
    case 'toggle':return s.phase==='paused'||s.phase==='interrupted'?dispatch({type:'resume',retryMic:true}):pause(event.say!==false);
@@ -304,17 +302,18 @@ export function createSession({items=[],mode='voice',sessionId='session',options
     if(s.answered){s.phase='feedback';return[{type:'stop'},...speak(`${answerScript(s.current)} ${explanationScript(s.current)}`)];}
     s.attempt.repeats++;return[{type:'stop'},...ask({repeat:true})];
    case 'end':return stopSession();
-   // A phone call, Siri, an alarm: stop dead, then pick the question up again from the top.
+   // A phone call, or the page hidden: stop dead, then pick the question up again from the top.
    case 'interrupted':
     if(['idle','ending','ended','interrupted'].includes(s.phase))return[];
-    if(s.phase!=='paused')s.resumeTo=s.answered?'next':'ask';
+    s.pausedBefore=s.phase==='paused';
+    if(!s.pausedBefore)s.resumeTo=s.answered?'next':'ask';
     s.phase='interrupted';return[{type:'stop'}];
    case 'interruptionEnded':
     if(s.phase!=='interrupted')return[];
-    if(event.resume)return resume();
-    s.phase='paused';return[];
-   // Earbuds out: pause silently rather than read the next question out loud from the phone.
-   case 'routeLost':return pause(false);
+    // Paused by hand before the interruption: it stays paused, listening for "resume" again.
+    if(event.resume&&!s.pausedBefore)return resume();
+    s.phase='paused';
+    return s.micBroken||s.mode!=='voice'?[]:listen(config.pausedListenMs,'paused');
    case 'micDenied':return onListenError('denied');
   }
   return[];

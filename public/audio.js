@@ -1,6 +1,6 @@
 // Audio Driller: the page around the voice loop. Loads the bank and the answer log, picks a session,
-// and hands it to whichever engine can run it: the iPhone app's native audio (works locked), or the
-// browser's own speech (screen on). The loop itself is audio-core.js in both cases.
+// and runs it on the browser's own speech synthesis and recognition. The screen stays on while it runs.
+// The decisions are all audio-core.js; this file only speaks, listens, and saves.
 import { $, api, toast, backup, escapeHTML } from './core.js';
 import { createSession, interpret, LETTERS } from './audio-core.js';
 import { readBank, exportBank } from './audio-bank.js';
@@ -15,9 +15,8 @@ const pct=value=>`${Math.round(value*100)}%`;
 const sessionId=()=>`${Date.now().toString(36)}${Math.random().toString(36).slice(2,6)}`;
 
 // ---------- Engines ----------
-const native=()=>window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins?.AudioDriller;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-export function engineName(){return native()?'native':Recognition?'web':'speak-only';}
+export function engineName(){return Recognition?'web':'speak-only';}
 
 // The browser's own voice. Good for trying everything out with the screen on; it stops when the phone locks.
 class WebVoice{
@@ -97,7 +96,7 @@ class WebDriver{
   this.listening=null;
  }
  start(){this.voice.unlock();this.feed({type:'start'});}
- command(type){this.feed({type});}
+ command(type){this.feed(type==='interruptionEnded'?{type,resume:true}:{type});}
  // A tapped option counts as the answer heard, but only while the session is actually waiting for one.
  tap(index){if(this.listening!=null){const ticket=this.listening;this.voice.stop();this.feed({type:'heard',ticket,texts:[LETTERS[index]]});}}
  feed(event){
@@ -107,7 +106,7 @@ class WebDriver{
  }
  async run(effects,generation){
   for(const effect of effects){
-   // Something newer (a pause, an earbud press) has taken over: the rest of this list is stale.
+   // Something newer (a pause, a button) has taken over: the rest of this list is stale.
    if(generation!==this.generation)return;
    switch(effect.type){
     case 'stop':this.voice.stop();this.listening=null;break;
@@ -126,29 +125,6 @@ class WebDriver{
   }
  }
  release(){this.voice.stop();releaseWake();}
-}
-
-// The iPhone app: the whole loop runs natively, in its own JavaScriptCore copy of audio-core.js, so
-// locking the phone does not stop it. This page only starts it, mirrors its state, and saves its answers.
-class NativeDriver{
- constructor({items,mode,onUpdate,onRecord,onFinished}){this.plugin=native();this.args={items,mode};this.hooks={onUpdate,onRecord,onFinished};this.handles=[];}
- async attach(){
-  const plugin=this.plugin;
-  this.handles=await Promise.all([
-   plugin.addListener('state',snapshot=>this.hooks.onUpdate(snapshot)),
-   plugin.addListener('attempt',()=>drainNative()),
-   plugin.addListener('finished',summary=>{this.release();drainNative();this.hooks.onFinished(summary);})
-  ]);
- }
- async start(){
-  const plugin=this.plugin;
-  await this.attach();
-  const core=await (await fetch('/audio-core.js',{cache:'no-cache'})).text();
-  await plugin.start({core,items:this.args.items,mode:this.args.mode,sessionId:sessionId(),rate:settings.rate,options:{afterMs:settings.afterMs,thinkMs:6000}});
- }
- command(type){this.plugin.command({type});}
- tap(index){this.plugin.command({type:'tap',index});}
- release(){for(const handle of this.handles)handle.remove?.();this.handles=[];}
 }
 
 // ---------- Answers: saved locally first, then to the server ----------
@@ -172,16 +148,6 @@ async function sync(){
  }catch(error){state.syncFailed=true;if(error.status===401)state.onUnauthorized?.();else setTimeout(sync,15000);}
  finally{state.syncing=false;renderSync();}
 }
-// Answers the phone took while locked wait in the app until the page is awake to send them.
-async function drainNative(){
- const plugin=native();if(!plugin)return;
- try{
-  const {attempts=[]}=await plugin.pending();
-  const known=new Set(state.attempts.map(attempt=>attempt.id));
-  for(const attempt of attempts)if(!known.has(attempt.id)){state.attempts.push(attempt);state.pending.set(attempt.id,attempt);}
-  if(attempts.length){renderHome();await sync();if(!state.pending.size)await plugin.ack({ids:attempts.map(attempt=>attempt.id)});}
- }catch(error){console.warn('Could not collect answers from the app',error);}
-}
 function renderSync(){const label=$('a-sync');if(!label)return;label.textContent=state.syncing?'Saving…':state.pending.size?`${state.pending.size} to save`:'Saved';label.classList.toggle('error',state.syncFailed&&!!state.pending.size);}
 
 // ---------- Screen on, in a pocket ----------
@@ -195,7 +161,7 @@ function initPocket(){
  let timer;const shade=$('a-pocket');
  shade.addEventListener('pointerdown',()=>{shade.classList.add('holding');timer=setTimeout(()=>{shade.classList.remove('holding');hidePocket();},900);});
  for(const type of ['pointerup','pointercancel','pointerleave'])shade.addEventListener(type,()=>{shade.classList.remove('holding');clearTimeout(timer);});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.driver instanceof WebDriver)holdWake();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.driver)holdWake();});
 }
 
 // ---------- The page ----------
@@ -211,13 +177,12 @@ async function start(){
  if(state.driver)return;
  const mode=state.mode,items=planFor(mode);
  if(!items.length){toast(mode==='missed'?'Nothing missed yet. Try All questions.':mode==='weakest'?'Answer a few questions first, then Weakest has something to work on.':'There are no audio-ready questions yet. Add some under Questions.');return;}
- const Driver=native()?NativeDriver:WebDriver;
- if(Driver===WebDriver&&!Recognition&&mode!=='passive'){toast('This browser cannot listen, so this session reads the answers out instead.');}
- state.driver=new Driver({items,mode:mode==='passive'||(Driver===WebDriver&&!Recognition)?'passive':'voice',...sessionHooks()});
+ if(!Recognition&&mode!=='passive')toast('This browser cannot listen, so this session reads the answers out instead.');
+ state.driver=new WebDriver({items,mode:mode==='passive'||!Recognition?'passive':'voice',...sessionHooks()});
  renderLive();
  try{
-  await state.driver.start();
-  if(state.driver instanceof WebDriver)holdWake();
+  state.driver.start();
+  holdWake();
  }catch(error){state.driver=null;renderLive();toast(error.message||'The session could not start.');}
 }
 const PHASES={idle:'Starting',asking:'Reading the question',reprompt:'Speaking',listening:'Listening — say your answer',feedback:'Answer',after:'Say explain or repeat, or wait',thinking:'Think of your answer',paused:'Paused — say resume',interrupted:'Interrupted',retry:'Trying the microphone again',ending:'Finishing',ended:'Finished'};
@@ -249,7 +214,7 @@ function renderHome(){
  $('a-mastery').textContent=pct(total.mastery);
  $('a-counts').textContent=`${total.total} question${total.total===1?'':'s'} · ${total.audio} for audio · ${total.seen} tried${total.flagged?` · ${total.flagged} marked for review`:''}`;
  const engine=engineName();
- $('a-engine').textContent=engine==='native'?'iPhone app audio: keeps going with the screen locked.':engine==='web'?'Browser audio: keep the screen on (Pocket screen helps). The iPhone app keeps going when locked.':'This browser can speak but not listen: sessions read the answers out.';
+ $('a-engine').textContent=engine==='web'?'Keep the screen on while studying. Pocket blacks it out and ignores touches.':'This browser can speak but not listen, so sessions read the answers out.';
  for(const button of document.querySelectorAll('[data-amode]'))button.setAttribute('aria-pressed',String(button.dataset.amode===state.mode));
  const rows=domainMastery(state.questions,progress,now);
  const select=$('a-domain');select.hidden=state.mode!=='domain';
@@ -314,12 +279,6 @@ function exportQuestions(){
 // ---------- Voice check ----------
 async function voiceCheck(){
  const out=$('a-check-out');
- if(native()){
-  out.textContent='Speaking, then listening…';
-  try{const result=await native().test({text:'Voice check. After the tone, say a letter, like bravo.',rate:settings.rate});out.textContent=checkText(result.texts||[],result);}
-  catch(error){out.textContent=error.message;}
-  return;
- }
  const voice=new WebVoice();voice.unlock();
  out.textContent='Speaking…';
  await voice.speak('Voice check. After the tone, say a letter, like bravo.');
@@ -328,10 +287,10 @@ async function voiceCheck(){
  const result=await voice.listen(6000);
  out.textContent=result.type==='heard'?checkText(result.texts):result.type==='silence'?'Heard nothing. Check the microphone, then try again.':`The microphone did not work (${result.error}). ${result.error==='denied'?'Allow microphone access for this site in Settings.':''}`;
 }
-function checkText(texts,extra={}){
+function checkText(texts){
  const meaning=interpret(texts);
  const what=meaning.kind==='answer'?`answer ${meaning.choices.map(index=>LETTERS[index]).join(' and ')}`:meaning.kind==='command'?`the command “${meaning.command}”`:'nothing it understands';
- return `Heard “${texts[0]||''}”${texts.length>1?` (or ${texts.slice(1,3).map(text=>`“${text}”`).join(', ')})`:''}, which means ${what}.${extra.engine?` Engine: ${extra.engine}.`:''}`;
+ return `Heard “${texts[0]||''}”${texts.length>1?` (or ${texts.slice(1,3).map(text=>`“${text}”`).join(', ')})`:''}, which means ${what}.`;
 }
 
 // ---------- Wiring ----------
@@ -359,8 +318,12 @@ export function initAudio({onUnauthorized}={}){
  $('a-after').addEventListener('change',event=>{settings.afterMs=event.target.checked?2200:0;saveSettings();});
  $('a-check').addEventListener('click',voiceCheck);
  initPocket();
- // Coming back to the app is when answers taken with the phone locked get saved.
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){drainNative();sync();}});
+ // A phone call, the screen locking, or switching apps cuts off speech and the microphone mid-question.
+ // The session stops cleanly when the page is hidden and reads the question again when it is back.
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){state.driver?.command('interrupted');return;}
+  state.driver?.command('interruptionEnded');holdWake();sync();
+ });
  window.addEventListener('online',sync);
 }
 export async function loadAudio(force=false){
@@ -373,13 +336,7 @@ export async function loadAudio(force=false){
  state.attempts=[...data.attempts,...state.pending.values()];
  state.loaded=true;
  renderHome();renderLive();
- sync();drainNative();
- // The app keeps running a session it started even while this page was asleep; show it again.
- const plugin=native();
- if(plugin&&!state.driver){
-  try{const {running,snapshot}=await plugin.current();if(running){state.driver=new NativeDriver({items:[],mode:'voice',...sessionHooks()});await state.driver.attach();state.snapshot=snapshot;renderLive();}}
-  catch{/* An app build without current() just starts fresh. */}
- }
+ sync();
 }
 export const audioRunning=()=>!!state.driver;
 // For the browser smoke test: lets it play a whole session without a microphone.
