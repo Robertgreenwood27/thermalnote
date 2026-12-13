@@ -1,6 +1,7 @@
 import { HeatLayer } from './heat.js';
 import { $, api, toast, backup, escapeHTML, now, useBackupProfile } from './core.js';
 import { initWorkout, loadWorkout, flushDays, setProfile } from './workout.js';
+import { initAudio, loadAudio } from './audio.js';
 import { TypingMeter, MAX_STROKE } from './typing.js';
 import { MarkLayer, anchorMarks, isDue, parseMarks, retention, review } from './marks.js';
 import { CARD_ATTRS, cardText, cardsIn, heatName, makeCard, moveToOtherSide, normalizeCards, paintCards, placeCard, prepareCard, readState, serializeNote, sideOf, unwrapCard, writeState } from './cards.js';
@@ -365,7 +366,7 @@ window.addEventListener('beforeunload',event=>{if(state.uploading||[...state.que
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});window.addEventListener('online',()=>{for(const[id,q]of state.queues)if(q.error&&![401,409].includes(q.error.status)){q.error=null;q.retryCount=0;save(id);}});
 let toolsRegistered=false;
 function registerTools(){if(toolsRegistered||!document.modelContext?.registerTool)return;toolsRegistered=true;try{document.modelContext.registerTool({name:'list_notes',title:'List notes',description:'List titles and IDs in the signed-in notebook.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:true},execute:async()=>({notes:[...state.notes.values()].map(({id,title})=>({id,title}))})});document.modelContext.registerTool({name:'create_note',title:'Create a note',description:'Create and save a note, then open it in the editor.',inputSchema:{type:'object',properties:{title:{type:'string'},text:{type:'string'}},required:['title','text'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute:async input=>{if(typeof input?.title!=='string'||typeof input?.text!=='string')throw Error('Title and text are required.');const id=await newNote();title.textContent=input.title;editor.innerHTML=textWithLinks(input.text);capture();await save(id);if(queue(id).error)throw queue(id).error;return{id,title:input.title,saved:true};}});}catch{/* Unsupported experimental browser capability does not affect the notebook. */}}
-const MODES={workout:'mode-workout',notes:'mode-notes'};
+const MODES={workout:'mode-workout',notes:'mode-notes',audio:'mode-audio'};
 const readMode=()=>{const hash=location.hash.replace(/^#\/?/,'');return MODES[hash]?hash:(localStorage.getItem('thermalnote-mode')||'workout');};
 async function setMode(next){
   if(!MODES[next])next='workout';
@@ -373,15 +374,15 @@ async function setMode(next){
   if(location.hash!=='#/'+next)history.replaceState(null,'','#/'+next);
   for(const[name,id]of Object.entries(MODES))$(id).hidden=name!==next;
   for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-current',String(button.dataset.mode===next));
-  document.title=next==='workout'?'Lift · Thermalnote':'Thermalnote';
-  try{await (next==='workout'?loadWorkout():openNotes());}catch(error){if(error.status===401)showLogin();else toast(error.message);}
+  document.title=next==='workout'?'Lift · Thermalnote':next==='audio'?'Audio · Thermalnote':'Thermalnote';
+  try{await (next==='workout'?loadWorkout():next==='audio'?loadAudio():openNotes());}catch(error){if(error.status===401)showLogin();else toast(error.message);}
 }
 let started=false,profile;
 async function enterApp(session){
   // Someone else signing in on a tab whose session ran out starts clean; the last person's unsaved work stays in their own draft store.
   if(started&&session.profile!==profile){location.reload();return;}
   profile=session.profile;useBackupProfile(profile);setProfile(profile);state.storage=session.storage;$('login-view').hidden=true;$('app-view').hidden=false;
-  if(!started){started=true;initWorkout({onUnauthorized:showLogin});}
+  if(!started){started=true;initWorkout({onUnauthorized:showLogin});initAudio({onUnauthorized:showLogin});}
   await setMode(readMode());
 }
 document.addEventListener('click',event=>{const target=event.target.closest('[data-mode]');if(target)setMode(target.dataset.mode);});

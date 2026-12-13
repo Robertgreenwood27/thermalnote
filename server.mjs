@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { createStorage, PRIMARY } from './lib/storage.mjs';
+import { readBank } from './public/audio-bank.js';
 const project=path.dirname(fileURLToPath(import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.glb':'model/gltf-binary'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.glb':'model/gltf-binary','.json':'application/json; charset=utf-8'};
 const imageExtensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
@@ -25,6 +26,21 @@ async function body(req,max=32*1024*1024){
 }
 export function passwordHash(password){const salt=randomBytes(16).toString('hex');return `${salt}:${scryptSync(password,salt,64).toString('hex')}`;}
 function checkPassword(password,encoded){const [salt,hash]=encoded.split(':');if(!salt||!hash)return false;const expected=Buffer.from(hash,'hex');const actual=scryptSync(password,salt,64);return expected.length===actual.length&&timingSafeEqual(actual,expected);}
+// An answer as the voice loop recorded it, cut down to the fields it is allowed to carry.
+const RESULTS=new Set(['correct','wrong','unknown','skipped','passive']);
+export function cleanAttempt(raw){
+  if(!raw||typeof raw!=='object')return null;
+  const {id,question,result,at}=raw;
+  if(typeof id!=='string'||!/^[\w.:-]{1,120}$/.test(id)||typeof question!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(question)||!RESULTS.has(result)||!Number.isSafeInteger(at)||at<0)return null;
+  const attempt={id,question,result,at};
+  const count=value=>Number.isSafeInteger(value)&&value>=0&&value<1e9?value:0;
+  attempt.repeats=count(raw.repeats);attempt.ms=count(raw.ms);
+  if(raw.mode==='voice'||raw.mode==='passive')attempt.mode=raw.mode;
+  if(typeof raw.session==='string')attempt.session=raw.session.slice(0,80);
+  if(Array.isArray(raw.chosen))attempt.chosen=raw.chosen.filter(letter=>/^[A-H]$/.test(letter)).slice(0,8);
+  if(typeof raw.heard==='string')attempt.heard=raw.heard.slice(0,200);
+  return attempt;
+}
 function validImage(bytes,type){if(type==='image/png')return bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(type==='image/jpeg')return bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(type==='image/gif')return ['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString());if(type==='image/webp')return bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP';if(type==='image/avif')return bytes.subarray(4,8).toString()==='ftyp'&&['avif','avis'].includes(bytes.subarray(8,12).toString());return false;}
 // APP_USERNAME/APP_PASSWORD_HASH is the primary account. APP_EXTRA_USERS adds more, one per line
 // or comma-separated, each as `Name:salt:hash` (the part after the name is a passwordHash() value).
@@ -91,6 +107,28 @@ export async function createApp({env=process.env,dataDirectory=env.DATA_DIR||pat
           if(!input.data||typeof input.data!=='object'||Array.isArray(input.data))throw fail('A day needs data.');
           return json(res,200,await storage.saveDay(user.id,date,input.data,input.version));
         }
+        // Audio Driller: the whole bank and answer log load in one go, like the training days do.
+        if(pathname==='/api/audio'&&req.method==='GET'){const [questions,attempts]=await Promise.all([storage.listQuestions(user.id),storage.listAttempts(user.id)]);return json(res,200,{questions,attempts});}
+        if(pathname==='/api/questions'&&req.method==='POST'){
+          const input=await body(req,4*1024*1024);
+          if(!Array.isArray(input.questions)&&typeof input.text!=='string')throw fail('Send questions as a list, or as text.');
+          if((input.questions?.length??0)>2000)throw fail('Import at most 2,000 questions at a time.');
+          // Everything is checked again here; the page's preview is a convenience, not a gate.
+          const {items,problems,warnings}=readBank(typeof input.text==='string'?input.text:input.questions);
+          if(input.dryRun!==true)await storage.putQuestions(user.id,items);
+          return json(res,200,{imported:input.dryRun===true?0:items.length,items,problems,warnings});
+        }
+        if(pathname.startsWith('/api/questions/')&&req.method==='DELETE'){
+          const id=decodeURIComponent(pathname.slice('/api/questions/'.length));if(!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(id))throw fail('Invalid question.');
+          await body(req,4096);await storage.removeQuestion(user.id,id);return json(res,200,{ok:true});
+        }
+        if(pathname==='/api/attempts'&&req.method==='POST'){
+          const input=await body(req,1024*1024);
+          if(!Array.isArray(input.attempts)||input.attempts.length>5000)throw fail('Send a list of answers.');
+          const attempts=input.attempts.map(cleanAttempt).filter(Boolean);
+          await storage.addAttempts(user.id,attempts);
+          return json(res,200,{saved:attempts.map(attempt=>attempt.id),rejected:input.attempts.length-attempts.length});
+        }
         if(pathname==='/api/images/sign'&&req.method==='POST'){
           if(!storage.signUpload)throw fail('Direct upload is unavailable.',400);
           const input=await body(req,4096);
@@ -108,7 +146,7 @@ export async function createApp({env=process.env,dataDirectory=env.DATA_DIR||pat
         }
         throw fail('Not found.',404);
       }
-      const publicFiles={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/heat.js':'heat.js','/marks.js':'marks.js','/cards.js':'cards.js','/typing.js':'typing.js','/core.js':'core.js','/workout.js':'workout.js','/movements.js':'movements.js','/muscles.js':'muscles.js','/recovery.js':'recovery.js','/plan.js':'plan.js','/body.js':'body.js','/body3d.js':'body3d.js','/body-muscles.glb':'body-muscles.glb','/vendor/three.module.js':'vendor/three.module.js','/vendor/OrbitControls.js':'vendor/OrbitControls.js','/vendor/GLTFLoader.js':'vendor/GLTFLoader.js','/vendor/BufferGeometryUtils.js':'vendor/BufferGeometryUtils.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/favicon.ico':'favicon.ico','/favicon.png':'favicon.png','/apple-touch-icon.png':'apple-touch-icon.png'};
+      const publicFiles={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/heat.js':'heat.js','/marks.js':'marks.js','/cards.js':'cards.js','/typing.js':'typing.js','/core.js':'core.js','/workout.js':'workout.js','/movements.js':'movements.js','/muscles.js':'muscles.js','/recovery.js':'recovery.js','/plan.js':'plan.js','/audio.js':'audio.js','/audio-core.js':'audio-core.js','/audio-bank.js':'audio-bank.js','/audio-plan.js':'audio-plan.js','/audio-sample.json':'audio-sample.json','/body.js':'body.js','/body3d.js':'body3d.js','/body-muscles.glb':'body-muscles.glb','/vendor/three.module.js':'vendor/three.module.js','/vendor/OrbitControls.js':'vendor/OrbitControls.js','/vendor/GLTFLoader.js':'vendor/GLTFLoader.js','/vendor/BufferGeometryUtils.js':'vendor/BufferGeometryUtils.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/favicon.ico':'favicon.ico','/favicon.png':'favicon.png','/apple-touch-icon.png':'apple-touch-icon.png'};
       if(!publicFiles[pathname]||!['GET','HEAD'].includes(req.method))throw fail('Not found.',404);
       // The 3D body and the vendored Three.js are megabytes that rarely change. `no-cache` still
       // asks every time, but an unchanged file answers 304 instead of sending itself again.

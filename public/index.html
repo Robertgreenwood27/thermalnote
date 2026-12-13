@@ -22,7 +22,7 @@
   </div>
   <div id="app-view" hidden>
   <div id="mode-workout" class="mode-workout" hidden>
-    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button></div><div class="w-top-right"><button id="w-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="w-body-open" class="linkish">Body</button><button id="w-history-open" class="linkish">History</button></div></header>
+    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="audio">Audio</button></div><div class="w-top-right"><button id="w-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="w-body-open" class="linkish">Body</button><button id="w-history-open" class="linkish">History</button></div></header>
     <div id="w-day" class="w-pane">
       <div class="w-datebar"><button id="w-prev" class="icon-button" aria-label="Previous day">‹</button><span class="w-dateblock"><button id="w-date">Today</button><small id="w-subdate"></small></span><button id="w-next" class="icon-button" aria-label="Next day">›</button></div>
       <div class="w-scroll">
@@ -76,6 +76,46 @@
       <div id="w-body-panel" class="body-panel"></div>
     </div>
   </div>
+  <div id="mode-audio" class="mode-workout mode-audio" hidden>
+    <header class="w-top"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="audio">Audio</button></div><div class="w-top-right"><span id="a-sync" class="save-status" aria-live="polite">Saved</span></div></header>
+    <div class="w-pane">
+      <div class="w-scroll">
+        <section id="a-home" class="a-home">
+          <div class="a-overall"><strong id="a-mastery">0%</strong><span>mastered</span></div>
+          <p id="a-counts" class="w-summary a-center"></p>
+          <div class="a-modes" role="group" aria-label="What to study"><button type="button" data-amode="all">All questions</button><button type="button" data-amode="weakest">Weakest</button><button type="button" data-amode="missed">Missed</button><button type="button" data-amode="domain">One category</button><button type="button" data-amode="random">Random</button><button type="button" data-amode="passive">Listen only</button></div>
+          <select id="a-domain" class="a-select" aria-label="Category" hidden></select>
+          <button id="a-start" class="primary a-start" type="button">Start</button>
+          <p id="a-engine" class="daily-note a-center"></p>
+          <p class="daily-note a-say">Say <b>A–D</b>, <b>alpha–delta</b> or <b>one–four</b>, or <b>A and C</b> for two. Or say <b>repeat</b>, <b>skip</b>, <b>explain</b>, <b>pause</b>, <b>resume</b>, <b>I don’t know</b>, <b>end session</b>. In the app, the earbud play button pauses and resumes; next skips; previous repeats.</p>
+          <div class="food-head"><h2>By category</h2></div>
+          <div id="a-domains"></div>
+          <div id="a-weak-head" class="food-head" hidden><h2>Needs work</h2></div>
+          <ul id="a-weak" class="a-weak-list"></ul>
+          <details class="a-box"><summary>Questions</summary>
+            <p class="daily-note">Paste practice questions as text or JSON, or choose a file. Numbered questions, lettered options, then <code>Answer: B</code>, <code>Explanation: …</code>, <code>Domain: 2.0 Networking</code>. Questions that need a picture are kept but left out of audio sessions. Importing the same question again updates it and keeps its history.</p>
+            <textarea id="a-import" class="mood-in a-import" rows="7" placeholder="1. Which port does SMTP use?&#10;A. 21&#10;B. 25&#10;Answer: B&#10;Explanation: …"></textarea>
+            <div class="chips"><button id="a-preview" type="button" class="chip">Check</button><button id="a-import-go" type="button" class="chip">Import</button><label class="chip a-file">Choose file<input id="a-file" type="file" accept=".json,.txt,text/plain,application/json" hidden></label><button id="a-sample" type="button" class="chip">Add sample questions</button><button id="a-export" type="button" class="chip">Export</button></div>
+            <div id="a-report" class="a-report"></div>
+          </details>
+          <details class="a-box"><summary>Voice</summary>
+            <label class="daily-label" for="a-rate">Speaking speed <output id="a-rate-out">1×</output></label><input id="a-rate" type="range" min="0.8" max="1.5" step="0.05">
+            <label class="a-check-row"><input id="a-after" type="checkbox"> Pause after a right answer, to say explain</label>
+            <button id="a-check" type="button" class="chip">Voice check</button>
+            <p id="a-check-out" class="daily-note" aria-live="polite"></p>
+          </details>
+        </section>
+        <section id="a-live" class="a-live" hidden>
+          <p id="a-phase" class="a-phase" aria-live="polite">Starting</p>
+          <p id="a-progress" class="w-summary a-center"></p>
+          <p id="a-question" class="a-question"></p>
+          <ol id="a-options" class="a-options"></ol>
+          <p id="a-heard" class="a-heard" aria-live="polite"></p>
+        </section>
+      </div>
+      <footer class="w-bar a-bar-row" id="a-controls"><button id="a-repeat" type="button">Repeat</button><button id="a-skip" type="button">Skip</button><button id="a-pause" type="button">Pause</button><button id="a-end" type="button">End</button><button id="a-pocket-open" type="button" title="Black screen that ignores touches">Pocket</button></footer>
+    </div>
+  </div>
   <div id="mode-notes" class="app-shell" hidden>
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-top"><button id="new-note" class="new-note"><span aria-hidden="true">＋</span> New note <kbd>Ctrl N</kbd></button><button id="close-sidebar" class="icon-button mobile-only" aria-label="Close notes">×</button></div>
@@ -86,7 +126,7 @@
     </aside>
     <button id="sidebar-shade" class="sidebar-shade" aria-label="Close notes" hidden></button>
     <main class="main">
-      <header class="topbar"><div class="breadcrumbs"><button id="open-sidebar" class="icon-button mobile-only" aria-label="Open notes">☰</button><span id="crumb-title">New note</span></div><div class="top-actions"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button></div><span class="study-group"><button id="study-direction" class="study-direction" type="button" aria-pressed="false">F→B</button><button id="study-button" class="study-button" title="Review what you marked"><span id="study-count">All cool</span></button></span><button id="save-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="delete-note" class="icon-button" aria-label="Delete note" title="Delete note">⌫</button></div></header>
+      <header class="topbar"><div class="breadcrumbs"><button id="open-sidebar" class="icon-button mobile-only" aria-label="Open notes">☰</button><span id="crumb-title">New note</span></div><div class="top-actions"><div class="modes"><button type="button" data-mode="workout">Lift</button><button type="button" data-mode="notes">Notes</button><button type="button" data-mode="audio">Audio</button></div><span class="study-group"><button id="study-direction" class="study-direction" type="button" aria-pressed="false">F→B</button><button id="study-button" class="study-button" title="Review what you marked"><span id="study-count">All cool</span></button></span><button id="save-status" class="save-status" title="Save now" aria-live="polite">Saved</button><button id="delete-note" class="icon-button" aria-label="Delete note" title="Delete note">⌫</button></div></header>
       <div id="save-error" class="save-error" role="alert" hidden><span></span><button id="retry-save">Try again</button><button id="copy-recovery" hidden>Keep as new note</button></div>
       <div class="editor-scroll" id="editor-scroll">
         <article class="writing-surface">
@@ -125,5 +165,6 @@
     <div class="viewer-actions"><button id="viewer-zoom" class="viewer-button" aria-pressed="false" title="Zoom (+ / − / 0)">Zoom in</button><button id="viewer-full" class="viewer-button" title="Full screen (F)">Full screen</button><button id="viewer-close" class="icon-button" aria-label="Close image" title="Close (Esc)">×</button></div>
     <img id="viewer-image" alt="">
   </dialog>
+  <div id="a-pocket" class="a-pocket" hidden><p>Studying. Hold to wake the screen.</p></div>
   <div id="toast" class="toast" role="status" hidden></div>
 </body></html>
