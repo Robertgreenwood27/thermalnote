@@ -11,6 +11,7 @@ create table if not exists public.thermalnote_questions (
   primary key (owner, id)
 );
 alter table public.thermalnote_questions enable row level security;
+alter table public.thermalnote_questions force row level security;
 revoke all on public.thermalnote_questions from public, anon, authenticated;
 grant select, insert, update, delete on public.thermalnote_questions to service_role;
 
@@ -26,5 +27,6 @@ create table if not exists public.thermalnote_attempts (
 );
 create index if not exists thermalnote_attempts_owner_at on public.thermalnote_attempts(owner, at);
 alter table public.thermalnote_attempts enable row level security;
+alter table public.thermalnote_attempts force row level security;
 revoke all on public.thermalnote_attempts from public, anon, authenticated;
 grant select, insert on public.thermalnote_attempts to service_role;

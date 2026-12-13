@@ -1,0 +1,17 @@
+{
+  "id": "/cadence",
+  "name": "Cadence",
+  "short_name": "Cadence",
+  "description": "A private cycle log that never assumes a standard cycle.",
+  "start_url": "/cadence",
+  "scope": "/cadence",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080809",
+  "theme_color": "#080809",
+  "icons": [
+    {"src": "/cadence-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/cadence-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/cadence-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
