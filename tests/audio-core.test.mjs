@@ -104,8 +104,17 @@ test('a letter that is not an option is asked about rather than graded',()=>{
 
 test('choose-two questions need both answers, in any order',()=>{
  const half=host(createSession({items:[Q2]}),['A','C and A',null]);
- assert.ok(half.log.some(line=>line.includes('needs two answers')));
+ assert.ok(half.log.includes('say:A. And the other one?'),'half an answer is kept and the rest asked for');
  assert.deepEqual(half.records.map(record=>record.result),['correct']);
+ const split=host(createSession({items:[Q2]}),['C','A',null]);
+ assert.deepEqual(split.records.map(record=>`${record.result}:${record.chosen}`),['correct:A,C'],'"C", then "A", makes C and A');
+ const same=host(createSession({items:[Q2]}),['C','see','A',null]);
+ assert.ok(same.log.some(line=>line.includes('I have C so far. Say the other one.')));
+ assert.deepEqual(same.records.map(record=>record.result),['correct']);
+ const pick3={id:'p3',question:'Which three send or receive email? Choose three.',options:[{text:'SMTP'},{text:'IMAP'},{text:'POP3'},{text:'DHCP'},{text:'SSH'}],answer:['A','B','C']};
+ const three=host(createSession({items:[pick3]}),['A and B','C and D','A, B and C',null]);
+ assert.ok(three.log.some(line=>line.includes('That makes more than three.')));
+ assert.deepEqual(three.records.map(record=>record.result),['correct'],'too many letters starts over instead of grading');
  const wrong=host(createSession({items:[Q2],options:{maxRequeues:0}}),['A and B',null]);
  assert.deepEqual(wrong.records.map(record=>record.result),['wrong']);
  assert.ok(wrong.log.some(line=>line.includes('The answers are A: 10.0.0.0/8; and C: 192.168.0.0/16.')));
@@ -206,3 +215,27 @@ test('the scripts read naturally',()=>{
  assert.equal(answerScript(Q1),'The answer is B: 25.');
 });
 
+
+test('two-letter answers survive the ways recognisers write them',()=>{
+ for(const [heard,expected] of [['C and D','CD'],['CD','CD'],['cd','CD'],['c d','CD'],['C&D','CD'],['c n d','CD'],['see in d','CD'],['see and the','CD'],['be and the','BD'],['a and for','AD'],['see Andy','CD'],['Cindy','CD'],['candy','CD'],['AC','AC'],['bd','BD'],['charlie delta','CD'],['three and four','CD']])
+  assert.equal(answer(heard),expected,`"${heard}"`);
+ for(const heard of ['bad','cab','bed','ace','and','in'])assert.equal(answer(heard),'?',`"${heard}" is a word, not letters`);
+ assert.equal(answer('the'),'D');assert.equal(answer('be'),'B');
+});
+
+test('an answer made of words the question just said is still an answer, not an echo',()=>{
+ const item={id:'e',question:'Which protocols send or receive email? Choose two.',options:[{text:'SMTP'},{text:'DHCP'},{text:'IMAP and POP3'},{text:'SSH'}],answer:['A','C']};
+ const spoken=questionScript(item,1);
+ assert.ok(!isEcho('a and c',spoken));assert.ok(!isEcho('c and d',spoken));
+ assert.ok(isEcho('imap and pop3',spoken),'a stretch of the question read back is still ignored');
+ const {records}=host(createSession({items:[item]}),['a and c',null]);
+ assert.deepEqual(records.map(record=>record.result),['correct']);
+});
+
+test('the listener is told how many answers to wait for, and two-answer questions say how to answer',()=>{
+ const session=createSession({items:[Q2]});
+ const asked=session.dispatch({type:'start'});
+ assert.match(asked.find(effect=>effect.type==='speak').text,/Say them together, like A and C\./);
+ const listening=session.dispatch({type:'spoken',ticket:asked.at(-1).ticket});
+ assert.equal(listening.find(effect=>effect.type==='listen').need,2);
+});

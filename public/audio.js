@@ -58,7 +58,7 @@ class WebVoice{
    say();
   });
  }
- listen(ms){
+ listen(ms,need=1){
   this.stop();
   if(!Recognition)return Promise.resolve({type:'listenError',error:'unavailable'});
   return new Promise(resolve=>{
@@ -73,7 +73,9 @@ class WebVoice{
     latest=[...result].map(alternative=>alternative.transcript);
     if(result.isFinal)return finish({type:'heard',texts:latest});
     // Safari can sit on a finished word for seconds. A guess that already means something, unchanged for a moment, is taken.
-    clearTimeout(stable);if(interpret(latest).kind!=='unclear')stable=setTimeout(()=>finish({type:'heard',texts:latest}),650);
+    // A question with two answers waits for both: "C" alone is only half of "C and D", so it is never taken early.
+    clearTimeout(stable);const meaning=interpret(latest);
+    if(meaning.kind==='command'||(meaning.kind==='answer'&&meaning.choices.length>=need))stable=setTimeout(()=>finish({type:'heard',texts:latest}),need>1?900:650);
    };
    recognition.onerror=event=>{
     if(event.error==='no-speech')finish({type:'silence'});
@@ -117,7 +119,7 @@ class WebDriver{
     case 'wait':{await new Promise(resolve=>setTimeout(resolve,effect.ms));this.feed({type:'waited',ticket:effect.ticket});break;}
     case 'listen':{
      this.listening=effect.ticket;
-     const result=await this.voice.listen(effect.ms);
+     const result=await this.voice.listen(effect.ms,effect.need||1);
      if(this.listening===effect.ticket)this.listening=null;
      this.feed({...result,ticket:effect.ticket});break;
     }
